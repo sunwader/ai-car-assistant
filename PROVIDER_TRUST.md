@@ -4,7 +4,7 @@ Status: implemented for local demo data; external provider integration is a desi
 
 ## Requirements and assumptions
 
-- Keep the three read-only tools and the Anthropic tool loop; no new agent framework.
+- Keep the three read-only tools and the direct tool loop; no new agent framework.
 - A source returns stable `brand_id` and `seller_id`, never model-ready display names.
 - The application owns the ID → display-name registry. Unknown IDs fail with `invalid_result`.
 - Existing name-based `demo.sqlite3` files remain readable without modifying them; offers without timestamps cannot support a current numeric price.

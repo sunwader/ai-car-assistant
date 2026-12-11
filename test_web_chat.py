@@ -19,7 +19,7 @@ class WebChatTests(unittest.TestCase):
             return "Демо-ответ"
 
         with patch("web_chat.run_agent", side_effect=fake_run_agent):
-            turn = chat.ask("  Передние колодки  ", client=object())
+            turn = chat.ask("  Передние колодки  ", client=object(), model="openrouter/free")
         self.assertEqual(turn.tools, [("search_parts_catalog", "ok")])
         self.assertEqual(chat.turns, [turn])
 
@@ -27,13 +27,13 @@ class WebChatTests(unittest.TestCase):
         chat = WebChat("42", "1")
         with patch("web_chat.run_agent", side_effect=RuntimeError("failure")):
             with self.assertRaises(RuntimeError):
-                chat.ask("Колодки", client=object())
+                chat.ask("Колодки", client=object(), model="openrouter/free")
         self.assertEqual(chat.turns, [])
 
     def test_reset_clears_transcript_and_agent_history(self) -> None:
         chat = WebChat("42", "1")
         with patch("web_chat.run_agent", return_value="Демо-ответ"):
-            chat.ask("Колодки", client=object())
+            chat.ask("Колодки", client=object(), model="openrouter/free")
         chat.session._commit([{"role": "user", "content": "Колодки"}])
         chat.reset()
         self.assertEqual(chat.turns, [])
@@ -42,9 +42,9 @@ class WebChatTests(unittest.TestCase):
     def test_rejects_empty_and_oversized_questions(self) -> None:
         chat = WebChat("42", "1")
         with self.assertRaises(ValueError):
-            chat.ask("   ", client=object())
+            chat.ask("   ", client=object(), model="openrouter/free")
         with self.assertRaises(ValueError):
-            chat.ask("x" * (MAX_MESSAGE_CHARS + 1), client=object())
+            chat.ask("x" * (MAX_MESSAGE_CHARS + 1), client=object(), model="openrouter/free")
 
 
 if __name__ == "__main__":

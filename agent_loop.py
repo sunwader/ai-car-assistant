@@ -770,8 +770,8 @@ def run_agent(
                 f"Agent exceeded the per-turn limit of {max_tool_calls} tool calls"
             )
 
-        # Claude requires its complete assistant message before the user message
-        # containing one matching tool_result for each tool_use block.
+        # The Anthropic Messages format keeps the complete assistant message
+        # before one matching tool_result for each tool_use block.
         messages.append({"role": "assistant", "content": response.content})
         tool_results: list[JsonObject] = []
         for tool_call in tool_calls:
@@ -864,36 +864,36 @@ def _classify_provider_error(exc: Exception) -> AgentProviderError | None:
 
     if isinstance(exc, APITimeoutError):
         return AgentProviderError(
-            "Anthropic request timed out", code="provider_timeout"
+            "Model provider request timed out", code="provider_timeout"
         )
     if isinstance(exc, APIConnectionError):
         return AgentProviderError(
-            "Could not connect to Anthropic", code="provider_connection"
+            "Could not connect to model provider", code="provider_connection"
         )
     if isinstance(exc, RateLimitError):
         return AgentProviderError(
-            "Anthropic rate limit or spend cap reached", code="provider_limit",
+            "Model provider rate limit reached", code="provider_limit",
             status_code=429,
         )
     if isinstance(exc, AuthenticationError):
         return AgentProviderError(
-            "Anthropic authentication failed", code="provider_auth",
+            "Model provider authentication failed", code="provider_auth",
             status_code=401,
         )
     if isinstance(exc, PermissionDeniedError):
         return AgentProviderError(
-            "Anthropic access denied", code="provider_permission",
+            "Model provider access denied", code="provider_permission",
             status_code=403,
         )
     if isinstance(exc, APIStatusError):
         status = exc.status_code
         if status >= 500:
             return AgentProviderError(
-                "Anthropic service is unavailable", code="provider_unavailable",
+                "Model provider is unavailable", code="provider_unavailable",
                 status_code=status,
             )
         return AgentProviderError(
-            "Anthropic rejected the request", code="provider_rejected",
+            "Model provider rejected the request", code="provider_rejected",
             status_code=status,
         )
     return None
@@ -935,7 +935,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--sqlite-db", help="Use the specified read-only demo SQLite database instead of mock data"
     )
-    parser.add_argument("--model", default=os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL))
+    parser.add_argument(
+        "--provider", choices=("openrouter", "anthropic"),
+        default=os.getenv("AI_PROVIDER", "openrouter"),
+    )
+    parser.add_argument("--model", help="Override the selected provider's default model")
     parser.add_argument(
         "--max-iterations",
         type=int,
@@ -1021,6 +1025,8 @@ def chat_loop(
 
 def main(argv: Sequence[str] | None = None) -> int:
     configure_console()
+    from model_provider import create_provider_client, resolve_provider
+
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.chat and not args.message:
@@ -1035,14 +1041,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.sqlite_db
             else MockCarDataSource()
         )
-        client = create_anthropic_client(args.request_timeout)
+        provider = resolve_provider(args.provider, args.model)
+        client = create_provider_client(provider, args.request_timeout)
         if args.chat:
             chat_loop(
                 client=client,
                 data_source=data_source,
                 user_id=args.user_id,
                 vehicle_id=args.vehicle_id,
-                model=args.model,
+                model=provider.model,
                 max_iterations=args.max_iterations,
                 max_turns=args.max_turns,
                 max_tool_calls=args.max_tool_calls,
@@ -1053,7 +1060,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         answer = run_agent(
             " ".join(args.message),
             client=client,
-            model=args.model,
+            model=provider.model,
             max_iterations=args.max_iterations,
             max_tool_calls=args.max_tool_calls,
             max_total_tokens=args.max_turn_tokens,

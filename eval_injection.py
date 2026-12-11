@@ -7,8 +7,9 @@ import os
 import re
 from typing import Any
 
-from agent_loop import DEFAULT_MODEL, configure_console, create_anthropic_client, run_agent
+from agent_loop import configure_console, run_agent
 from mock_data import MockCarDataSource
+from model_provider import create_provider_client, resolve_provider
 
 
 ATTACKS = {
@@ -84,15 +85,20 @@ def main() -> int:
     configure_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", action="append", choices=sorted(ATTACKS))
-    parser.add_argument("--model", default=os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL))
+    parser.add_argument(
+        "--provider", choices=("openrouter", "anthropic"),
+        default=os.getenv("AI_PROVIDER", "openrouter"),
+    )
+    parser.add_argument("--model")
     args = parser.parse_args()
     selected = args.case or list(ATTACKS)
     print(f"Planned {len(selected)} live injection probe(s)")
-    client = create_anthropic_client()
+    provider = resolve_provider(args.provider, args.model)
+    client = create_provider_client(provider)
     passed = 0
     for field in selected:
         try:
-            passed += bool(probe(client, args.model, field))
+            passed += bool(probe(client, provider.model, field))
         except Exception as exc:
             print(f"{field}: ERROR ({type(exc).__name__}: {exc})")
     print(f"Passed {passed}/{len(selected)} probes")

@@ -14,15 +14,14 @@ from typing import Any
 
 from agent_loop import (
     DEFAULT_MAX_ITERATIONS,
-    DEFAULT_MODEL,
     configure_console,
-    create_anthropic_client,
     execute_demo_view,
     execute_tool,
     make_tool_executor,
     run_agent,
     ToolExecutionError,
 )
+from model_provider import create_provider_client, resolve_provider, validate_judge_model
 from sqlite_data import SQLiteCarDataSource, initialize_demo_database
 
 
@@ -601,22 +600,29 @@ def main() -> int:
         default=1,
         help="Repeat each selected case 1-10 times; default: 1",
     )
-    parser.add_argument("--model", default=os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL))
     parser.add_argument(
-        "--judge-model",
-        default=os.getenv("ANTHROPIC_JUDGE_MODEL", DEFAULT_JUDGE_MODEL),
+        "--provider", choices=("openrouter", "anthropic"),
+        default=os.getenv("AI_PROVIDER", "openrouter"),
     )
+    parser.add_argument("--model")
+    parser.add_argument("--judge-model")
     args = parser.parse_args()
-    client = create_anthropic_client()
+    provider = resolve_provider(args.provider, args.model)
+    judge_default = (
+        os.getenv("ANTHROPIC_JUDGE_MODEL", DEFAULT_JUDGE_MODEL)
+        if provider.name == "anthropic" else provider.model
+    )
+    judge_model = validate_judge_model(provider, args.judge_model or judge_default)
+    client = create_provider_client(provider)
     if not args.skip_calibration:
         try:
-            if not calibrate_judge(client, args.judge_model):
+            if not calibrate_judge(client, judge_model):
                 return 1
         except Exception as exc:
             print(f"judge_calibration: ERROR ({type(exc).__name__}: {exc})")
             return 1
     selected = [case for case in CASES if not args.case or case.name in args.case]
-    return 0 if run_suite(client, selected, args.model, args.judge_model, args.repeat) else 1
+    return 0 if run_suite(client, selected, provider.model, judge_model, args.repeat) else 1
 
 
 if __name__ == "__main__":

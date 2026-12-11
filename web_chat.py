@@ -8,7 +8,6 @@ from typing import Any
 from agent_loop import (
     DEFAULT_MAX_SESSION_TURNS,
     DEFAULT_MAX_TURN_TOKENS,
-    DEFAULT_MODEL,
     AgentSession,
     run_agent,
 )
@@ -45,7 +44,7 @@ class WebChat:
         self.session.reset()
         self.turns.clear()
 
-    def ask(self, question: str, *, client: Any, model: str = DEFAULT_MODEL) -> ChatTurn:
+    def ask(self, question: str, *, client: Any, model: str) -> ChatTurn:
         prompt = question.strip()
         if not prompt:
             raise ValueError("Введите вопрос")

@@ -9,14 +9,13 @@ from typing import Any
 
 from agent_loop import (
     AgentSession,
-    DEFAULT_MODEL,
     configure_console,
-    create_anthropic_client,
     execute_demo_view,
     make_tool_executor,
     run_agent,
     ToolExecutionError,
 )
+from model_provider import create_provider_client, resolve_provider, validate_judge_model
 from eval_agent import (
     DEFAULT_JUDGE_MODEL,
     EvalCase,
@@ -258,10 +257,12 @@ def run_dialogue_suite(
 def main() -> int:
     configure_console()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", default=os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL))
     parser.add_argument(
-        "--judge-model", default=os.getenv("ANTHROPIC_JUDGE_MODEL", DEFAULT_JUDGE_MODEL)
+        "--provider", choices=("openrouter", "anthropic"),
+        default=os.getenv("AI_PROVIDER", "openrouter"),
     )
+    parser.add_argument("--model")
+    parser.add_argument("--judge-model")
     parser.add_argument("--skip-calibration", action="store_true")
     parser.add_argument("--calibrate-only", action="store_true")
     parser.add_argument(
@@ -276,16 +277,22 @@ def main() -> int:
     if args.calibrate_only and args.skip_calibration:
         parser.error("--calibrate-only and --skip-calibration cannot be combined")
     selected = args.dialogue or ["brand_refinement"]
-    client = create_anthropic_client()
+    provider = resolve_provider(args.provider, args.model)
+    judge_default = (
+        os.getenv("ANTHROPIC_JUDGE_MODEL", DEFAULT_JUDGE_MODEL)
+        if provider.name == "anthropic" else provider.model
+    )
+    judge_model = validate_judge_model(provider, args.judge_model or judge_default)
+    client = create_provider_client(provider)
     if args.calibrate_only:
-        return 0 if calibrate_dialogue_judge(client, args.judge_model) else 1
+        return 0 if calibrate_dialogue_judge(client, judge_model) else 1
     if not args.skip_calibration:
-        if not calibrate_judge(client, args.judge_model):
+        if not calibrate_judge(client, judge_model):
             return 1
-        if not calibrate_dialogue_judge(client, args.judge_model):
+        if not calibrate_dialogue_judge(client, judge_model):
             return 1
     return 0 if run_dialogue_suite(
-        client, args.model, args.judge_model, selected, args.repeat,
+        client, provider.model, judge_model, selected, args.repeat,
     ) else 1
 
 

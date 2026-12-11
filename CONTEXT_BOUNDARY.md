@@ -7,7 +7,7 @@ Status: implemented for the local demo; user authentication is not implemented.
 - A model must not choose the user or selected vehicle for a run. A conflicting
   ID in a user request must not authorize a different profile or catalog.
 - Demo CLI flags are application inputs, not credentials or proof of ownership.
-- Keep the existing three read-only tools, in-memory sessions, and Anthropic
+- Keep the existing three read-only tools, in-memory sessions, and model-provider
   Messages loop. Add no network request, database migration, or framework.
 - Invalid or prompt-like IDs fail before a model request. Ordinary logs still
   omit the IDs and source results.

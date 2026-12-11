@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import logging
-import os
 
 import streamlit as st
 
 from agent_loop import (
-    DEFAULT_MODEL,
     AgentLoopError,
     AgentProviderError,
     AgentSessionLimitError,
-    create_anthropic_client,
 )
 from demo_offline import SCENARIOS, run_scenario
+from model_provider import ProviderConfigError, create_provider_client, resolve_provider
 from web_chat import MAX_MESSAGE_CHARS, WebChat
 
 
@@ -67,13 +65,24 @@ def main() -> None:
             chat.reset()
         st.caption(f"Ходов в диалоге: {chat.session.turns_completed}/{chat.session.max_turns}")
 
-    api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
-    has_key = bool(api_key and api_key != "your_api_key_here")
+    try:
+        provider = resolve_provider()
+        configuration_error = None
+    except ProviderConfigError as exc:
+        provider = None
+        configuration_error = str(exc)
+    provider_identity = (provider.name, provider.model) if provider else None
+    if st.session_state.get("provider_identity") != provider_identity:
+        chat.reset()
+        st.session_state.provider_identity = provider_identity
+    has_key = provider is not None
     if not has_key:
         st.info(
-            "Живой чат пока не подключён: нужен ключ Anthropic в настройках приложения. "
+            f"Живой чат пока не подключён: {configuration_error}. "
             "Ниже можно посмотреть офлайн-демо без ключа."
         )
+    else:
+        st.caption(f"Провайдер: {provider.name} · модель: {provider.model}")
 
     for turn in chat.turns:
         with st.chat_message("user"):
@@ -94,11 +103,11 @@ def main() -> None:
     if prompt:
         with st.spinner("Проверяю данные..."):
             try:
-                client = create_anthropic_client()
+                client = create_provider_client(provider)
                 chat.ask(
                     prompt,
                     client=client,
-                    model=os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL),
+                    model=provider.model,
                 )
             except AgentSessionLimitError:
                 st.error("Лимит диалога достигнут. Начните новый диалог.")

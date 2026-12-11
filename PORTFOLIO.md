@@ -16,7 +16,7 @@ application authorizes each call and validates its result. The final answer
 must not invent a current price after a failed or stale lookup.
 
 ```text
-User request → Anthropic Messages API → tool_use
+User request → Anthropic-format Messages API → tool_use
                                       ↓
                     per-turn authorization and tool registry
                                       ↓
@@ -47,15 +47,21 @@ User request → Anthropic Messages API → tool_use
 
 ## See it work
 
+`streamlit_app.py` provides a browser chat with vehicle selection, session
+history, and visible tool outcomes. The hosted app is configured separately;
+the repository does not contain API keys or personal vehicle records.
+
 From this directory, run `python demo_offline.py`. It needs no API key or
 external service. The four scenarios show the tool sequence and outcome.
 The model calls and final wording are scripted, while the real dispatcher,
 source adapters, authorization checks, and result validation execute.
 
-For a live LLM run, install `requirements.txt`, provide
-`ANTHROPIC_API_KEY` through the environment or local `.env`, and run
-`python agent_loop.py "Подбери передние тормозные колодки"`. A live run
-uses paid Anthropic API calls. The full setup and evaluation commands are
+For a live LLM run, install `requirements.txt`, provide an OpenRouter key via
+`OPENROUTER_API_KEY` in the environment or local `.env`, and run
+`python agent_loop.py "Подбери передние тормозные колодки"`. The default
+model is `openrouter/free`; this path has no model charge but has rate limits
+and still needs a live tool-use check. Paid Anthropic calls require explicitly
+selecting `AI_PROVIDER=anthropic`. The full setup and evaluation commands are
 in [`README.md`](README.md).
 
 ## Evidence and scope

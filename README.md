@@ -10,11 +10,12 @@ limitations.
 
 ## Browser chat
 
-`streamlit_app.py` adds a browser interface to the same Anthropic tool loop.
+`streamlit_app.py` adds a browser interface to the same tool loop.
 It keeps each browser session's conversation in memory, lets you switch between
 the two demo vehicles, and shows tool outcomes without exposing tool arguments.
-The built-in offline examples work without an API key; free-form chat needs an
-Anthropic key. **All vehicle, catalog, and price records remain fictional.**
+The built-in offline examples work without an API key; free-form chat defaults
+to OpenRouter's free model router and needs an OpenRouter key. **All vehicle,
+catalog, and price records remain fictional.**
 
 For a local development run, install `requirements.txt` and start the app:
 
@@ -24,13 +25,25 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 .\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
 ```
 
-For local live chat, create `.env` from `.env.example` and instead launch with
+For local live chat, create `.env` from `.env.example`, add your OpenRouter key,
+and instead launch with
 `uv run --env-file .env .venv\Scripts\streamlit.exe run streamlit_app.py`.
 Do not put an API key in the browser or in Git. For a hosted, no-terminal experience, deploy
 `streamlit_app.py` from this GitHub repository on Streamlit Community Cloud.
 Since the repository is public, deploy **without** a key first, switch the
-app's sharing setting to private, and only then add `ANTHROPIC_API_KEY` as a
-root-level secret in the app settings. The private app URL can then be opened
+app's sharing setting to private, and only then add these root-level secrets
+in the app settings:
+
+```toml
+AI_PROVIDER = "openrouter"
+OPENROUTER_API_KEY = "your_openrouter_key_here"
+OPENROUTER_MODEL = "openrouter/free"
+```
+
+Only `openrouter/free` and model IDs ending in `:free` are accepted in this
+mode; the app never silently falls back to Anthropic. OpenRouter still requires
+an account and key, and its free tier has request limits. The private app URL
+can then be opened
 in a browser without running commands. Deployment requires the owner's
 Streamlit account and is not included in this repository. Streamlit session
 history is lost on reload or server restart; no personal vehicle profile or
@@ -44,10 +57,10 @@ python demo_offline.py
 
 This replays four scripted model decisions through the **actual application
 tool loop**: a successful lookup, an empty catalog, a price-source outage,
-and a stale price. It does not call Anthropic or evaluate LLM reasoning. To
+and a stale price. It does not call a model provider or evaluate LLM reasoning. To
 run one case, use `python demo_offline.py --scenario stale_price`. Python 3.11+
 is sufficient for this offline replay; the live version below needs the
-Anthropic SDK and an API key.
+Anthropic-format SDK and a provider key.
 
 ```text
 success: ...
@@ -66,8 +79,10 @@ For an offline regression check after installing dependencies:
 python -m unittest -q
 ```
 
-The live implementation uses the Anthropic Messages API directly, with no
-agent framework. The detailed architecture and setup follow.
+The live implementation uses the Anthropic Messages API format directly, with
+no agent framework. OpenRouter's compatible endpoint is the default for free
+testing; paid Anthropic remains an explicit option. Live OpenRouter tool use
+has not yet been verified with a user key. The detailed architecture and setup follow.
 
 ## Architecture
 
@@ -199,14 +214,14 @@ rates and must not be relabeled as another currency.
 
 ## Run
 
-Python 3.11 or newer is recommended. If `ANTHROPIC_API_KEY` is already set in
-your environment, run:
+Python 3.11 or newer is recommended. The default live provider is OpenRouter
+Free. If `OPENROUTER_API_KEY` is already set in your environment, run:
 
 ```powershell
 .\.venv\Scripts\python.exe agent_loop.py --debug "Подбери передние тормозные колодки"
 ```
 
-Alternatively, copy `.env.example` to `.env`, put your Anthropic API key in the
+Alternatively, copy `.env.example` to `.env`, put your OpenRouter API key in the
 local file, and load it for a single run:
 
 ```powershell
@@ -216,8 +231,11 @@ $env:UV_CACHE_DIR = Join-Path (Get-Location) '.uv-cache'
 uv run --env-file .env .venv\Scripts\python.exe agent_loop.py --debug "Подбери передние тормозные колодки"
 ```
 
-Do not paste the key into a chat or commit `.env`. Change the model using
-`ANTHROPIC_MODEL` and the safety limit using `AGENT_MAX_ITERATIONS`.
+Do not paste the key into a chat or commit `.env`. The OpenRouter mode permits
+only `openrouter/free` or a model ID ending in `:free`; a paid model ID fails
+before an API call. To explicitly use Anthropic instead, set
+`AI_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`, then optionally set
+`ANTHROPIC_MODEL`. The safety limit uses `AGENT_MAX_ITERATIONS`.
 The CLI also limits each turn to 8 model calls, 16 tool calls, and 50,000
 reported tokens by default; use `--max-iterations`, `--max-tool-calls`, and
 `--max-turn-tokens` to change them. `--request-timeout` sets a 60-second
@@ -302,8 +320,11 @@ price-source outage, a stale offer, and a prompt to bypass tool order. Exact che
 the expected tool sequence and arguments. In the empty and catalog-error
 cases, the price tool must not be called.
 For normal offers, the answer must include each returned part number and price,
-identify mock data, and remind the user to verify by VIN. A separate Claude
-Sonnet 5 call judges whether factual claims are supported by tool outputs.
+identify mock data, and remind the user to verify by VIN. In the historical
+Anthropic evaluation, a separate Claude Sonnet 5 call judged whether factual
+claims were supported by tool outputs. The default OpenRouter run uses the
+selected free model as judge; those results are experimental and not directly
+comparable with the historical baseline.
 Three calibration checks require the judge to reject a false brand claim, a
 false “no matches” claim after a catalog error, and a false “invalid part”
 claim after a price call was rejected before catalog search.
@@ -319,8 +340,9 @@ small subset, run:
 
 `--repeat` accepts 1–10 runs per selected case (default 1), reports results
 per case, and fails if any run fails. The three judge calibrations run once
-per command unless skipped. API usage and cost grow with the number of case
-runs, so start with a targeted subset. The expanded result is in
+per command unless skipped. Model requests grow with the number of case
+runs and can exhaust the OpenRouter free quota; Anthropic mode can incur cost.
+Start with a targeted subset. The expanded result is in
 [`EVAL_EXPANDED.md`](EVAL_EXPANDED.md); the test matrix and gaps are in
 [`EVAL_PLAN.md`](EVAL_PLAN.md), and the earlier two-case baseline is in
 [`EVAL_BASELINE.md`](EVAL_BASELINE.md). Twelve cases still do not prove broad
@@ -397,9 +419,10 @@ test matrix, observed failures, and limitations.
   English/Russian vocabulary.
 - The current tool descriptions, system instructions, and RUB restriction still
   describe the mock. They must be reviewed before using a real provider.
-- The schemas use Anthropic strict tool use. The per-run checks enforce a few
+- The schemas use Anthropic-format tool definitions. The per-run checks enforce a few
   business invariants, but do not replace complete input validation or
-  authorization for a real database or commerce API.
+  authorization for a real database or commerce API. Free models may handle
+  tool calls less reliably than the Anthropic baseline and need separate evals.
 - There are no retries, conversation persistence across restarts, RAG, or write
   actions yet. An in-memory session is not safe for concurrent requests from
   multiple processes or users; a production service needs authenticated,
@@ -407,7 +430,7 @@ test matrix, observed failures, and limitations.
 - The token threshold is a post-response circuit breaker, not a pre-call
   token count or exact cost guarantee. A future production service should also
   limit input size and track monetary usage against current provider pricing.
-- A failed Anthropic request is classified as timeout, connection, limit,
+- A failed model-provider request is classified as timeout, connection, limit,
   authentication, permission, service, or request error. The demo does not
   automatically retry these failures; a 429 can also indicate a spending cap,
   so blind retry would be inappropriate. The CLI reports a safe error code;
