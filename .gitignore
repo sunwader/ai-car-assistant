@@ -5,3 +5,4 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 /demo.sqlite3
+.streamlit/secrets.toml

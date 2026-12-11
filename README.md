@@ -8,6 +8,34 @@ verified parts service or an ordering system. See the short
 [`PORTFOLIO.md`](PORTFOLIO.md) case study for the problem, design, evidence, and
 limitations.
 
+## Browser chat
+
+`streamlit_app.py` adds a browser interface to the same Anthropic tool loop.
+It keeps each browser session's conversation in memory, lets you switch between
+the two demo vehicles, and shows tool outcomes without exposing tool arguments.
+The built-in offline examples work without an API key; free-form chat needs an
+Anthropic key. **All vehicle, catalog, and price records remain fictional.**
+
+For a local development run, install `requirements.txt` and start the app:
+
+```powershell
+$env:UV_CACHE_DIR = Join-Path (Get-Location) '.uv-cache'
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+For local live chat, create `.env` from `.env.example` and instead launch with
+`uv run --env-file .env .venv\Scripts\streamlit.exe run streamlit_app.py`.
+Do not put an API key in the browser or in Git. For a hosted, no-terminal experience, deploy
+`streamlit_app.py` from this GitHub repository on Streamlit Community Cloud.
+Since the repository is public, deploy **without** a key first, switch the
+app's sharing setting to private, and only then add `ANTHROPIC_API_KEY` as a
+root-level secret in the app settings. The private app URL can then be opened
+in a browser without running commands. Deployment requires the owner's
+Streamlit account and is not included in this repository. Streamlit session
+history is lost on reload or server restart; no personal vehicle profile or
+real parts provider is configured yet.
+
 ## Try it in under a minute, no API key
 
 ```text
