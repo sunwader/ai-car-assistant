@@ -13,6 +13,7 @@ from agent_loop import (
     run_agent,
 )
 from mock_data import MockCarDataSource
+from personal_data import PersonalCarDataSource, PersonalVehicle
 
 
 MAX_MESSAGE_CHARS = 2000
@@ -27,10 +28,11 @@ class ChatTurn:
 
 @dataclass
 class WebChat:
-    """One browser session, bound to one selected demo vehicle."""
+    """One browser session, bound to one selected vehicle and data source."""
 
     user_id: str
     vehicle_id: str
+    personal_vehicle: PersonalVehicle | None = None
     session: AgentSession = field(init=False)
     turns: list[ChatTurn] = field(default_factory=list)
 
@@ -63,7 +65,10 @@ class WebChat:
             max_output_tokens=max_output_tokens,
             max_total_tokens=DEFAULT_MAX_TURN_TOKENS,
             session=self.session,
-            data_source=MockCarDataSource(),
+            data_source=(
+                PersonalCarDataSource(self.personal_vehicle)
+                if self.personal_vehicle is not None else MockCarDataSource()
+            ),
             trace=trace,
         )
         tools = [

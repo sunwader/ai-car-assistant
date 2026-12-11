@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from web_chat import MAX_MESSAGE_CHARS, WebChat
+from personal_data import PERSONAL_USER_ID, PERSONAL_VEHICLE_ID, PersonalCarDataSource, PersonalVehicle
 
 
 class WebChatTests(unittest.TestCase):
@@ -33,6 +34,22 @@ class WebChatTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 chat.ask("Колодки", client=object(), model="openrouter/free")
         self.assertEqual(chat.turns, [])
+
+    def test_personal_vehicle_uses_empty_personal_catalog(self) -> None:
+        vehicle = PersonalVehicle("Ford", "Focus", 2012, "1.6")
+        chat = WebChat(PERSONAL_USER_ID, PERSONAL_VEHICLE_ID, vehicle)
+
+        def fake_run_agent(prompt, **kwargs):
+            source = kwargs["data_source"]
+            self.assertIsInstance(source, PersonalCarDataSource)
+            self.assertEqual(
+                source.search_parts_catalog(PERSONAL_VEHICLE_ID, "front brake pads", None)["parts"],
+                [],
+            )
+            return "Для этого автомобиля каталог пока не подключён."
+
+        with patch("web_chat.run_agent", side_effect=fake_run_agent):
+            chat.ask("Передние колодки", client=object(), model="openrouter/free")
 
     def test_reset_clears_transcript_and_agent_history(self) -> None:
         chat = WebChat("42", "1")

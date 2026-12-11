@@ -12,10 +12,15 @@ limitations.
 
 `streamlit_app.py` adds a browser interface to the same tool loop.
 It keeps each browser session's conversation in memory, lets you switch between
-the two demo vehicles, and shows tool outcomes without exposing tool arguments.
+the two demo vehicles or enter your own vehicle profile, and shows tool outcomes
+without exposing tool arguments. A personal profile is session-only and is sent
+to the configured model provider when you ask a question. No verified catalog
+or price source is connected for personal vehicles, so the app returns no demo
+matches for them instead of reusing parts from another car.
 The built-in offline examples work without an API key; free-form chat defaults
-to OpenRouter's free model router and needs an OpenRouter key. **All vehicle,
-catalog, and price records remain fictional.**
+to OpenRouter's free model router and needs an OpenRouter key. **Demo vehicle,
+catalog, and price records are fictional; a personal profile is user-entered
+and unverified.**
 
 For a local development run, install `requirements.txt` and start the app:
 
@@ -46,8 +51,8 @@ an account and key, and its free tier has request limits. The private app URL
 can then be opened
 in a browser without running commands. Deployment requires the owner's
 Streamlit account and is not included in this repository. Streamlit session
-history is lost on reload or server restart; no personal vehicle profile or
-real parts provider is configured yet.
+history and a personal vehicle profile are lost on reload or server restart;
+no real parts provider is configured yet.
 
 ## Try it in under a minute, no API key
 

@@ -15,6 +15,7 @@ from agent_loop import (
 )
 from demo_offline import SCENARIOS, run_scenario
 from model_provider import ProviderConfigError, create_provider_client, resolve_provider
+from personal_data import PERSONAL_USER_ID, PERSONAL_VEHICLE_ID, PersonalVehicle
 from web_chat import MAX_MESSAGE_CHARS, WebChat
 
 
@@ -23,6 +24,7 @@ VEHICLES = {
     "Opel Corsa D · 2007": ("42", "1"),
     "Demo Motors City · 2010": ("43", "2"),
 }
+PERSONAL_OPTION = "Мой автомобиль"
 TOOL_LABELS = {
     "get_car_profile": "Профиль автомобиля",
     "search_parts_catalog": "Каталог деталей",
@@ -44,25 +46,67 @@ def main() -> None:
     st.title("AI Car Assistant")
     st.caption("Вопросы об автомобиле и запчастях — в обычном чате")
     st.warning(
-        "Это прототип: автомобили, каталог и цены демонстрационные. "
+        "Это прототип: каталог и цены демонстрационные. "
         "Совместимость деталей проверяйте по VIN, цены — у продавца."
     )
 
     with st.sidebar:
         st.header("Автомобиль")
         vehicle_label = st.selectbox(
-            "Выберите демо-автомобиль", tuple(VEHICLES), key="vehicle"
+            "Выберите автомобиль", (*VEHICLES, PERSONAL_OPTION), key="vehicle"
         )
-        user_id, vehicle_id = VEHICLES[vehicle_label]
+        personal_vehicle = None
+        if vehicle_label == PERSONAL_OPTION:
+            saved_vehicle = st.session_state.get("personal_vehicle")
+            with st.form("personal_vehicle_form"):
+                manufacturer = st.text_input(
+                    "Марка", value=saved_vehicle.manufacturer if saved_vehicle else "",
+                    key="manufacturer",
+                )
+                model = st.text_input(
+                    "Модель", value=saved_vehicle.model if saved_vehicle else "", key="model"
+                )
+                year = st.text_input(
+                    "Год выпуска", value=str(saved_vehicle.year) if saved_vehicle else "",
+                    key="year",
+                )
+                engine = st.text_input(
+                    "Двигатель", value=saved_vehicle.engine if saved_vehicle else "",
+                    key="engine",
+                )
+                submitted = st.form_submit_button("Сохранить автомобиль", key="save_personal_vehicle")
+            if submitted:
+                try:
+                    personal_vehicle = PersonalVehicle(
+                        manufacturer, model, int(year), engine
+                    )
+                except (ValueError, TypeError) as exc:
+                    st.error(str(exc) if year.strip().isdigit() else "Укажите год выпуска цифрами.")
+                else:
+                    st.session_state.personal_vehicle = personal_vehicle
+                    st.success("Автомобиль сохранён для текущего сеанса.")
+            else:
+                personal_vehicle = saved_vehicle
+            st.caption(
+                "Профиль хранится только в этом сеансе браузера. При вопросе данные "
+                "автомобиля передаются провайдеру модели. Каталог для личного "
+                "автомобиля пока не подключён. Не вводите VIN и другие личные данные."
+            )
+            if personal_vehicle is None:
+                st.info("Сохраните автомобиль, чтобы начать диалог.")
+            user_id, vehicle_id = PERSONAL_USER_ID, PERSONAL_VEHICLE_ID
+        else:
+            user_id, vehicle_id = VEHICLES[vehicle_label]
         if (
             "web_chat" not in st.session_state
             or (st.session_state.web_chat.user_id, st.session_state.web_chat.vehicle_id)
             != (user_id, vehicle_id)
+            or st.session_state.web_chat.personal_vehicle != personal_vehicle
         ):
-            st.session_state.web_chat = WebChat(user_id, vehicle_id)
+            st.session_state.web_chat = WebChat(user_id, vehicle_id, personal_vehicle)
             st.session_state.pop("demo_result", None)
         chat: WebChat = st.session_state.web_chat
-        st.caption("Смена автомобиля начинает новый диалог.")
+        st.caption("Смена автомобиля или его данных начинает новый диалог.")
         if st.button("Новый диалог", use_container_width=True, key="reset_chat"):
             chat.reset()
         st.caption(f"Ходов в диалоге: {chat.session.turns_completed}/{chat.session.max_turns}")
@@ -99,7 +143,7 @@ def main() -> None:
     prompt = st.chat_input(
         "Например: подбери передние тормозные колодки",
         max_chars=MAX_MESSAGE_CHARS,
-        disabled=not has_key or at_limit,
+        disabled=not has_key or at_limit or (vehicle_label == PERSONAL_OPTION and personal_vehicle is None),
         key="chat_prompt",
     )
     if prompt:
