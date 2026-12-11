@@ -8,6 +8,8 @@ import streamlit as st
 
 from agent_loop import (
     AgentLoopError,
+    AgentLoopLimitError,
+    AgentOutputTruncatedError,
     AgentProviderError,
     AgentSessionLimitError,
 )
@@ -108,15 +110,25 @@ def main() -> None:
                     prompt,
                     client=client,
                     model=provider.model,
+                    max_output_tokens=provider.max_output_tokens,
                 )
             except AgentSessionLimitError:
                 st.error("Лимит диалога достигнут. Начните новый диалог.")
             except AgentProviderError as exc:
                 LOGGER.warning("provider_failed code=%s status=%s", exc.code, exc.status_code)
-                st.error("Сервис модели временно недоступен. Попробуйте ещё раз.")
-            except (AgentLoopError, ValueError):
+                st.error(f"Ошибка сервиса модели ({exc.code}). Проверьте настройки или повторите позже.")
+            except AgentLoopLimitError:
+                LOGGER.exception("agent_loop_limit")
+                st.error("Помощник не завершил ответ за отведённые шаги (loop_limit). Попробуйте ещё раз.")
+            except AgentOutputTruncatedError:
+                LOGGER.exception("agent_output_truncated")
+                st.error("Модель обрезала ответ (output_limit). Попробуйте ещё раз.")
+            except (AgentLoopError, ValueError) as exc:
                 LOGGER.exception("agent_request_failed")
-                st.error("Не удалось обработать вопрос. Попробуйте сформулировать его иначе.")
+                st.error(
+                    "Не удалось обработать ответ модели "
+                    f"({type(exc).__name__}). Попробуйте ещё раз."
+                )
             except Exception:
                 LOGGER.exception("unexpected_web_error")
                 st.error("Произошла ошибка. Попробуйте позже.")

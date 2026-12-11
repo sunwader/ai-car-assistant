@@ -13,13 +13,17 @@ class WebChatTests(unittest.TestCase):
         def fake_run_agent(prompt, **kwargs):
             self.assertEqual(prompt, "Передние колодки")
             self.assertIs(kwargs["session"], chat.session)
+            self.assertEqual(kwargs["max_output_tokens"], 4096)
             kwargs["trace"].append({
                 "name": "search_parts_catalog", "result": {"ok": True}
             })
             return "Демо-ответ"
 
         with patch("web_chat.run_agent", side_effect=fake_run_agent):
-            turn = chat.ask("  Передние колодки  ", client=object(), model="openrouter/free")
+            turn = chat.ask(
+                "  Передние колодки  ", client=object(), model="openrouter/free",
+                max_output_tokens=4096,
+            )
         self.assertEqual(turn.tools, [("search_parts_catalog", "ok")])
         self.assertEqual(chat.turns, [turn])
 

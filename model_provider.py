@@ -7,12 +7,15 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
-from agent_loop import DEFAULT_MODEL, DEFAULT_REQUEST_TIMEOUT_SECONDS, AgentLoopError
+from agent_loop import (
+    DEFAULT_MODEL, DEFAULT_REQUEST_TIMEOUT_SECONDS, MAX_OUTPUT_TOKENS, AgentLoopError,
+)
 
 
 DEFAULT_PROVIDER = "openrouter"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api"
 OPENROUTER_FREE_MODEL = "openrouter/free"
+OPENROUTER_MAX_OUTPUT_TOKENS = 4096
 
 
 class ProviderConfigError(ValueError):
@@ -24,6 +27,10 @@ class ProviderConfig:
     name: str
     model: str
     api_key: str = field(repr=False)
+
+    @property
+    def max_output_tokens(self) -> int:
+        return OPENROUTER_MAX_OUTPUT_TOKENS if self.name == "openrouter" else MAX_OUTPUT_TOKENS
 
 
 def _is_free_openrouter_model(model: str) -> bool:

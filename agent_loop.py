@@ -51,6 +51,10 @@ class AgentLoopLimitError(AgentLoopError):
     """Raised when the model does not finish before the safety limit."""
 
 
+class AgentOutputTruncatedError(AgentLoopError):
+    """Raised when a provider stops before producing a complete answer."""
+
+
 class AgentSessionLimitError(AgentLoopError):
     """Raised before another turn would exceed the session history limit."""
 
@@ -480,15 +484,30 @@ def _price_claim(answer: str) -> bool:
     ))
 
 
+def _profile_only_request(user_message: str) -> bool:
+    """Exempt only vehicle-profile questions from a parts-catalog lookup."""
+    asks_about_profile = re.search(
+        r"машин|автомобил|двигател|\bмодел[ьи]\b|\bvehicle\b|\bcar\b|\bengine\b",
+        user_message, re.IGNORECASE,
+    )
+    asks_about_parts = re.search(
+        r"запчаст|детал|колод|диск|тормоз|цен|стоим|куп|бренд|каталог|"
+        r"\bpart|\bbrake|\bpad|\bdisc|\bprice|\bcatalog|\bbrand",
+        user_message, re.IGNORECASE,
+    )
+    return bool(asks_about_profile and not asks_about_parts)
+
+
 def _fresh_evidence_gap(
-    state: RunState, answer: str, *, require_current_lookup: bool
+    state: RunState, answer: str, *, require_current_lookup: bool,
+    require_catalog_lookup: bool = True,
 ) -> str | None:
     """Block unsupported claims; require fresh lookups for session turns."""
     if require_current_lookup:
         if not state.profile_loaded:
             if not state.profile_unavailable:
                 return "Load the selected vehicle profile for this turn before answering."
-        elif not state.catalog_checked and not state.catalog_unavailable:
+        elif require_catalog_lookup and not state.catalog_checked and not state.catalog_unavailable:
             return "Search the matching parts catalog for this turn before answering."
     if state.catalog_checked and not state.catalog_part_numbers and re.search(
         r"барабан|\bdrum|временно.{0,30}(?:недоступ|отсутств)|out.of.stock",
@@ -634,6 +653,7 @@ def run_agent(
     *,
     client: Any,
     model: str = DEFAULT_MODEL,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
     max_iterations: int = DEFAULT_MAX_ITERATIONS,
     max_tool_calls: int = DEFAULT_MAX_TOOL_CALLS,
     max_total_tokens: int | None = None,
@@ -648,6 +668,12 @@ def run_agent(
     """Complete one turn; commit its history only after a final text answer."""
     if max_iterations < 1:
         raise ValueError("max_iterations must be at least 1")
+    if (
+        isinstance(max_output_tokens, bool)
+        or not isinstance(max_output_tokens, int)
+        or not 1 <= max_output_tokens <= 8192
+    ):
+        raise ValueError("max_output_tokens must be between 1 and 8192")
     if max_tool_calls < 1:
         raise ValueError("max_tool_calls must be at least 1")
     if max_total_tokens is not None and max_total_tokens < 1:
@@ -693,7 +719,7 @@ def run_agent(
         available_names = state.available_tool_names()
         request: JsonObject = {
             "model": model,
-            "max_tokens": MAX_OUTPUT_TOKENS,
+            "max_tokens": max_output_tokens,
             "system": _system_for_context(context),
             "messages": messages,
         }
@@ -737,6 +763,7 @@ def run_agent(
             gap = _fresh_evidence_gap(
                 state, answer,
                 require_current_lookup=session is not None and session.require_fresh_tools,
+                require_catalog_lookup=not _profile_only_request(user_message),
             )
             if gap is not None:
                 LOGGER.warning("agent.fresh_evidence_required reason=%s", gap)
@@ -756,6 +783,8 @@ def run_agent(
             LOGGER.info("agent.complete iterations=%d", iteration)
             return answer
 
+        if response.stop_reason == "max_tokens":
+            raise AgentOutputTruncatedError("Model response reached the max_tokens output limit")
         if response.stop_reason != "tool_use":
             raise AgentLoopError(f"Unexpected model stop reason: {response.stop_reason}")
 

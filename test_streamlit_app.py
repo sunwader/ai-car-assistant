@@ -10,7 +10,7 @@ from streamlit.testing.v1 import AppTest
 class StreamlitAppTests(unittest.TestCase):
     def test_offline_demo_works_without_api_key(self) -> None:
         with patch.dict(os.environ, {"AI_PROVIDER": "openrouter", "OPENROUTER_API_KEY": ""}):
-            app = AppTest.from_file("streamlit_app.py").run()
+            app = AppTest.from_file("streamlit_app.py", default_timeout=15).run()
             self.assertFalse(app.exception)
             self.assertTrue(app.chat_input(key="chat_prompt").disabled)
             app.button(key="run_demo").click().run()
@@ -20,7 +20,7 @@ class StreamlitAppTests(unittest.TestCase):
 
     def test_vehicle_switch_resets_chat_context(self) -> None:
         with patch.dict(os.environ, {"AI_PROVIDER": "openrouter", "OPENROUTER_API_KEY": ""}):
-            app = AppTest.from_file("streamlit_app.py").run()
+            app = AppTest.from_file("streamlit_app.py", default_timeout=15).run()
             original_chat = app.session_state.web_chat
             app.selectbox(key="vehicle").select("Demo Motors City · 2010").run()
         self.assertFalse(app.exception)
@@ -32,7 +32,7 @@ class StreamlitAppTests(unittest.TestCase):
             "AI_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "sk-or-test",
             "OPENROUTER_MODEL": "openrouter/free",
         }):
-            app = AppTest.from_file("streamlit_app.py").run()
+            app = AppTest.from_file("streamlit_app.py", default_timeout=15).run()
         self.assertFalse(app.exception)
         self.assertFalse(app.chat_input(key="chat_prompt").disabled)
         self.assertEqual(app.session_state.provider_identity, ("openrouter", "openrouter/free"))

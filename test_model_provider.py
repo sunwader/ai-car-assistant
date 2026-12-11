@@ -38,6 +38,7 @@ class ModelProviderTests(unittest.TestCase):
         env = {"OPENROUTER_API_KEY": "sk-or-test"}
         config = resolve_provider(environment=env)
         self.assertEqual(config.model, "openrouter/free")
+        self.assertEqual(config.max_output_tokens, 4096)
         self.assertNotIn("sk-or-test", repr(config))
         with self.assertRaisesRegex(ProviderConfigError, "must be"):
             resolve_provider(model="anthropic/claude-sonnet-4", environment=env)
@@ -52,6 +53,7 @@ class ModelProviderTests(unittest.TestCase):
             },
         )
         self.assertEqual(config.name, "anthropic")
+        self.assertEqual(config.max_output_tokens, 1024)
         with patch("anthropic.Anthropic") as factory:
             create_provider_client(config, 30)
         factory.assert_called_once_with(

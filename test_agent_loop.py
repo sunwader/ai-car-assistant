@@ -16,6 +16,7 @@ import httpx
 from agent_loop import (
     AgentLoopError,
     AgentLoopLimitError,
+    AgentOutputTruncatedError,
     AgentProviderError,
     AgentSession,
     AgentSessionLimitError,
@@ -1242,6 +1243,53 @@ class AgentSessionTests(unittest.TestCase):
         session = AgentSession(user_id="42", vehicle_id="1")
         with self.assertRaises(AgentLoopLimitError):
             run_agent("Покажи цену", client=client, session=session, max_iterations=2)
+        self.assertEqual(session.turns_completed, 0)
+
+    def test_profile_only_question_needs_profile_but_not_parts_catalog(self):
+        client = FakeClient([
+            response(tool_call("get_car_profile", {"user_id": "42", "vehicle_id": "1"}, "p")),
+            response(text="Демо-профиль: Opel Corsa D, 2007 год."),
+        ])
+        session = AgentSession(user_id="42", vehicle_id="1")
+        trace = []
+
+        answer = run_agent(
+            "Какая у меня машина?", client=client, session=session, trace=trace,
+        )
+
+        self.assertIn("Opel Corsa D", answer)
+        self.assertEqual([event["name"] for event in trace], ["get_car_profile"])
+        self.assertEqual(session.turns_completed, 1)
+
+    def test_output_token_limit_can_be_raised_for_free_provider(self):
+        client = FakeClient([response(text="Готово.")])
+        session = AgentSession(user_id="42", vehicle_id="1", require_fresh_tools=False)
+        run_agent(
+            "Вопрос", client=client, session=session,
+            model="openrouter/free", max_output_tokens=4096,
+        )
+        self.assertEqual(client.messages.requests[0]["max_tokens"], 4096)
+        with self.assertRaises(ValueError):
+            run_agent("Вопрос", client=client, max_output_tokens=8193)
+
+    def test_truncated_response_is_distinct_and_does_not_commit_history(self):
+        client = FakeClient([response(text="Обрезано", stop_reason="max_tokens")])
+        session = AgentSession(user_id="42", vehicle_id="1", require_fresh_tools=False)
+        with self.assertRaises(AgentOutputTruncatedError):
+            run_agent("Вопрос", client=client, session=session)
+        self.assertEqual(session.turns_completed, 0)
+
+    def test_parts_request_mentioning_car_still_requires_catalog(self):
+        client = FakeClient([
+            response(tool_call("get_car_profile", {"user_id": "42", "vehicle_id": "1"}, "p")),
+            response(text="Демо-профиль: Opel Corsa D, 2007 год."),
+        ])
+        session = AgentSession(user_id="42", vehicle_id="1")
+        with self.assertRaises(AgentLoopLimitError):
+            run_agent(
+                "Какие колодки нужны моей машине?", client=client,
+                session=session, max_iterations=2,
+            )
         self.assertEqual(session.turns_completed, 0)
 
     def test_fresh_evidence_gate_allows_honest_catalog_outage(self):

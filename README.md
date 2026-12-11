@@ -245,6 +245,11 @@ counter includes reported input, output, and cache tokens, but is checked
 *after* each response: it may exceed the threshold by one call and is not an
 exact monetary spending cap. The normal application logs contain tool names,
 durations, outcomes, and token counts, but omit tool arguments and results.
+The browser chat allows a profile-only question after a fresh profile lookup;
+parts and price questions still require the matching catalog lookup. For the
+free OpenRouter browser mode, the per-response output cap is 4,096 tokens
+instead of the Anthropic default of 1,024. A truncated response is rejected,
+not shown as a completed answer or silently retried.
 
 To try the SQLite source, first create the local demo database explicitly:
 
